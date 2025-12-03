@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Happy Birthday My Love</title>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --envelope-color: #ffafbd;
+            --envelope-dark: #ff9aa9;
+            --heart-color: #e91e63;
+            --bg-color: #fff0f3;
+            --accent-color: #e91e63; /* 抽奖页配色 */
+        }
+
+        body {
+            margin: 0; padding: 0;
+            width: 100vw; height: 100vh;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(#ffdee9 20%, transparent 20%),
+                              radial-gradient(#ffdee9 20%, transparent 20%);
+            background-size: 50px 50px;
+            background-position: 0 0, 25px 25px;
+            overflow: hidden; /* 禁止页面滚动 */
+            font-family: 'Ma Shan Zheng', cursive, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* --- 场景容器 (用于切换界面) --- */
+        .scene {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            transition: opacity 0.8s ease-in-out; /* 淡入淡出效果 */
+        }
+
+        /* 场景1：信封 */
+        #scene-envelope {
+            z-index: 10;
+            display: flex; flex-direction: column;
+            opacity: 1;
+        }
+        /* 场景2：抽奖 (初始隐藏) */
+        #scene-lucky {
+            z-index: 20;
+            display: none; /* 初始不显示 */
+            opacity: 0;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* ============================
+           SCENE 1: 信封界面样式
+           ============================ */
+        
+        #heartCanvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 99; pointer-events: none; }
+        
+        .main-container { display: flex; justify-content: center; align-items: flex-end; width: 100%; height: 58vh; padding-bottom: 10px; box-sizing: border-box; }
+        .footer-gallery { position: relative; flex: 1; width: 100%; margin-top: -20px; overflow: hidden; }
+
+        .small-photo-frame {
+            position: absolute; background: white;
+            padding: 6px 6px 20px 6px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            width: 180px; height: auto;
+            bottom: -250px; left: 50%;
+            transform: translateX(-50%) scale(0.5);
+            opacity: 0;
+            transition: all 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .small-photo-frame img { width: 100%; height: 180px; object-fit: cover; display: block; }
+
+        /* 大屏布局 */
+        .footer-gallery.show .small-photo-frame:nth-child(1) { bottom: 60px; left: 10%; transform: rotate(-10deg); opacity: 1; z-index: 2; transition-delay: 0.1s; }
+        .footer-gallery.show .small-photo-frame:nth-child(2) { bottom: 90px; left: 50%; margin-left: -96px; transform: rotate(5deg); opacity: 1; z-index: 3; transition-delay: 0.2s; }
+        .footer-gallery.show .small-photo-frame:nth-child(3) { bottom: 50px; left: auto; right: 10%; transform: rotate(15deg); opacity: 1; z-index: 1; transition-delay: 0.3s; }
+
+        /* 手机布局 */
+        @media (max-width: 600px) {
+            .small-photo-frame { width: 150px; padding: 5px 5px 18px 5px; }
+            .small-photo-frame img { height: 150px; }
+            .footer-gallery.show .small-photo-frame:nth-child(1) { bottom: 50px; left: -20px; transform: rotate(-15deg) scale(0.95); z-index: 2; }
+            .footer-gallery.show .small-photo-frame:nth-child(2) { bottom: 160px; left: 50%; margin-left: -80px; transform: rotate(3deg) scale(1.1); z-index: 3; }
+            .footer-gallery.show .small-photo-frame:nth-child(3) { bottom: 80px; left: auto; right: -20px; transform: rotate(12deg) scale(1); z-index: 1; }
+        }
+
+        /* 信封CSS */
+        #loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #fff0f3; z-index: 999; display: flex; justify-content: center; align-items: center; color: #ff9aa9; font-size: 20px; transition: opacity 0.5s; }
+        .envelope-wrapper { position: relative; width: 300px; height: 200px; perspective: 1000px; cursor: pointer; opacity: 0; transition: opacity 1s; }
+        .envelope { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+        .envelope .back { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: var(--envelope-dark); border-radius: 0 0 10px 10px; box-shadow: 0 10px 20px rgba(0,0,0,0.1); z-index: 1; }
+        .envelope .front { position: absolute; bottom: 0; left: 0; width: 100%; height: 0; z-index: 3; border-bottom: 120px solid var(--envelope-color); border-left: 150px solid transparent; border-right: 150px solid transparent; border-radius: 0 0 10px 10px; pointer-events: none; }
+        .envelope .top { position: absolute; top: 0; left: 0; width: 100%; height: 0; z-index: 4; border-top: 130px solid var(--envelope-dark); border-left: 150px solid transparent; border-right: 150px solid transparent; transform-origin: top; transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1), z-index 0.2s 0.4s; }
+        .heart-seal { position: absolute; top: 110px; left: 50%; transform: translate(-50%, -50%) rotate(45deg); width: 40px; height: 40px; background: var(--heart-color); z-index: 5; box-shadow: 0 5px 10px rgba(0,0,0,0.2); animation: heartbeat 1.5s infinite; transition: all 0.4s ease; cursor: pointer; }
+        .heart-seal::before, .heart-seal::after { content: ''; position: absolute; width: 40px; height: 40px; background: var(--heart-color); border-radius: 50%; }
+        .heart-seal::before { left: -20px; } .heart-seal::after { top: -20px; }
+        @keyframes heartbeat { 0%, 100% { transform: translate(-50%, -50%) rotate(45deg) scale(1); } 50% { transform: translate(-50%, -50%) rotate(45deg) scale(1.15); } }
+        .letter { position: absolute; top: 10px; left: 15px; width: 270px; height: 180px; background: #fffdf7; z-index: 2; border-radius: 5px; padding: 20px; box-sizing: border-box; box-shadow: 0 2px 5px rgba(0,0,0,0.1); display: flex; transition: all 1s cubic-bezier(0.68, -0.55, 0.265, 1.55) 0.3s; overflow: hidden; }
+        .letter-content-left { flex: 3; padding-right: 15px; display: flex; align-items: center; font-size: 16px; color: #555; line-height: 1.5; text-align: left; }
+        .letter-content-right { flex: 2; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; }
+        .photo-frame { background: white; padding: 5px 5px 15px 5px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); transform: rotate(3deg); width: 100%; }
+        .photo-frame img { width: 100%; height: auto; object-fit: cover; display: block; }
+        
+        .candy-entry { display: block; width: 45px; height: auto; cursor: pointer; filter: drop-shadow(2px 3px 4px rgba(0,0,0,0.2)); transition: transform 0.3s ease; }
+        .candy-entry:active { transform: scale(0.9); }
+
+        .envelope-wrapper.open .envelope .top { transform: rotateX(180deg); z-index: 0; }
+        .envelope-wrapper.open .heart-seal { transform: translate(-50%, -50%) rotate(45deg) scale(0); opacity: 0; }
+        .envelope-wrapper.open .letter { top: -160px; height: auto; min-height: 250px; width: 340px; left: -20px; z-index: 6; transform: scale(1.05); box-shadow: 0 15px 30px rgba(0,0,0,0.15); }
+
+        /* ============================
+           SCENE 2: 抽奖界面样式
+           ============================ */
+        #scene-lucky h1 { color: var(--accent-color); font-size: 2.5rem; margin-bottom: 30px; text-shadow: 2px 2px 4px rgba(0,0,0,0.1); text-align: center; }
+        .wheel-container { position: relative; width: 300px; height: 300px; margin-bottom: 50px; }
+        .wheel {
+            width: 100%; height: 100%; border-radius: 50%; border: 10px solid white;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+            background: conic-gradient(#ff9a9e 0% 12.5%, #fad0c4 12.5% 25%, #ff9a9e 25% 37.5%, #fad0c4 37.5% 50%, #ff9a9e 50% 62.5%, #fad0c4 62.5% 75%, #ff9a9e 75% 87.5%, #fad0c4 87.5% 100%);
+            position: relative; transition: transform 3s cubic-bezier(0.17, 0.67, 0.12, 0.99); display: flex; justify-content: center; align-items: center;
+        }
+        .wheel-center-text { position: absolute; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; font-size: 2rem; color: white; font-weight: bold; text-shadow: 1px 1px 2px rgba(0,0,0,0.3); z-index: 1; }
+        .wheel::after { content: ''; position: absolute; top: 10px; left: 10px; right: 10px; bottom: 10px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.8); }
+        .pointer { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); width: 40px; height: 50px; background-color: var(--accent-color); clip-path: polygon(50% 100%, 0% 0%, 100% 0%); z-index: 10; filter: drop-shadow(0 4px 4px rgba(0,0,0,0.3)); }
+        .pointer::after { content: ''; position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 20px; height: 20px; background: white; border-radius: 50%; }
+        .spin-btn { padding: 15px 50px; font-size: 1.5rem; background: linear-gradient(45deg, #ff9a9e, #fad0c4); border: none; border-radius: 50px; color: white; cursor: pointer; box-shadow: 0 5px 15px rgba(255, 154, 158, 0.4); font-family: inherit; transition: transform 0.2s; }
+        .spin-btn:active { transform: scale(0.95); }
+        .spin-btn:disabled { background: #ccc; cursor: not-allowed; box-shadow: none; }
+
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; opacity: 0; pointer-events: none; transition: opacity 0.5s; z-index: 100; }
+        .modal.show { opacity: 1; pointer-events: auto; }
+        .modal-content { background: white; padding: 40px; border-radius: 20px; text-align: center; max-width: 80%; transform: scale(0.8); transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .modal.show .modal-content { transform: scale(1); }
+        .modal h2 { color: var(--accent-color); margin-top: 0; }
+        .modal p { font-size: 1.2rem; color: #666; }
+        .close-btn { margin-top: 20px; padding: 10px 30px; background: var(--accent-color); color: white; border: none; border-radius: 20px; cursor: pointer; font-family: inherit; }
+    </style>
+</head>
+<body>
+
+    <canvas id="heartCanvas"></canvas>
+
+    <div id="loading">🎁 惊喜准备中...</div>
+
+    <audio id="bgMusic" loop preload="auto">
+        <source src="love.mp3" type="audio/mpeg">
+    </audio>
+
+    <div id="scene-envelope" class="scene">
+        <div class="main-container">
+            <div class="envelope-wrapper" id="envelopeBtn">
+                <div class="envelope">
+                    <div class="back"></div>
+                    <div class="letter">
+                        <div class="letter-content-left">
+                            <p>亲爱的杜嘟嘟，<br>生日快乐！<br>遇见你是我最大的幸运。<br>愿未来的日子里，<br>阳光和你同在，<br>我也与你同在。♡</p>
+                        </div>
+                        <div class="letter-content-right">
+                            <div class="photo-frame">
+                                <img src="photo.jpg" alt="My Love" id="preloadImg">
+                            </div>
+                            <div onclick="switchToLuckyDraw()">
+                                <img src="candy.png" alt="Lucky Draw" class="candy-entry">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="front"></div>
+                    <div class="top"></div>
+                    <div class="heart-seal"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer-gallery" id="footerGallery">
+            <div class="small-photo-frame"><img src="small1.jpg" alt="Memories 1"></div>
+            <div class="small-photo-frame"><img src="small2.jpg" alt="Memories 2"></div>
+            <div class="small-photo-frame"><img src="small3.jpg" alt="Memories 3"></div>
+        </div>
+    </div>
+
+    <div id="scene-lucky" class="scene">
+        <h1>✨ 杜嘟嘟专属抽奖 ✨</h1>
+        <div class="wheel-container">
+            <div class="pointer"></div>
+            <div class="wheel" id="wheel">
+                <div class="wheel-center-text">特等奖</div>
+            </div>
+        </div>
+        <button class="spin-btn" id="spinBtn" onclick="spin()">开始抽奖</button>
+    </div>
+
+    <div class="modal" id="resultModal">
+        <div class="modal-content">
+            <h2>🎉 恭喜中奖！🎉</h2>
+            <p>天啊！运气太好了吧！<br>你抽中了传说中的特等奖：</p>
+            <p style="font-size: 1.5rem; color: #ff9a9e; font-weight: bold; margin: 20px 0;">
+                一个健康管家 ♡
+            </p>
+            <button class="close-btn" onclick="closeModal()">开心收下</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 变量定义 ---
+        const envelopeBtn = document.getElementById('envelopeBtn');
+        const footerGallery = document.getElementById('footerGallery');
+        const music = document.getElementById('bgMusic');
+        const loading = document.getElementById('loading');
+        const scene1 = document.getElementById('scene-envelope');
+        const scene2 = document.getElementById('scene-lucky');
+        const heartCanvas = document.getElementById('heartCanvas');
+        
+        // 抽奖变量
+        const wheel = document.getElementById('wheel');
+        const spinBtn = document.getElementById('spinBtn');
+        const resultModal = document.getElementById('resultModal');
+        let hasSpun = false;
+        
+        let isOpened = false;
+        let musicStarted = false;
+        let heartAnimationId;
+
+        // --- 初始化 ---
+        window.onload = function() {
+            loading.style.opacity = '0';
+            setTimeout(() => {
+                loading.style.display = 'none';
+                document.querySelector('.envelope-wrapper').style.opacity = '1';
+                attemptPlay();
+            }, 500);
+            resizeCanvas();
+        };
+
+        // --- 音乐控制 ---
+        function attemptPlay() {
+            if (musicStarted) return;
+            
+            // 1. 尝试设置开始时间
+            music.currentTime = 61;
+
+            music.play().then(() => {
+                console.log("Auto-play success");
+                musicStarted = true;
+                
+                // --- Safari 专属补丁 ---
+                // 播放成功后的 0.1 秒再次检查
+                // 如果 Safari 忽略了上面的设置（还在放前奏），就强制再跳一次
+                setTimeout(() => {
+                    if (music.currentTime < 60) {
+                        music.currentTime = 61;
+                    }
+                }, 100);
+                
+            }).catch(e => { 
+                console.log("Auto-play blocked: " + e); 
+            });
+        }
+
+        // 各种交互触发音乐
+        ['touchstart', 'click'].forEach(evt => {
+            document.body.addEventListener(evt, () => attemptPlay(), { once: true });
+        });
+
+        // --- 信封交互 ---
+        envelopeBtn.addEventListener('click', function(e) {
+            // 如果点击的是糖果，不执行信封打开逻辑(虽然有冒泡处理，保险起见)
+            if (e.target.closest('.candy-entry')) return;
+
+            e.stopPropagation(); 
+            attemptPlay();
+
+            if (!isOpened) {
+                this.classList.add('open');
+                setTimeout(() => {
+                    footerGallery.classList.add('show');
+                }, 400);
+                startHeartAnimation();
+                isOpened = true;
+                this.style.cursor = 'default';
+            }
+        });
+
+        // --- 🍬 场景切换函数：从信封 -> 抽奖 ---
+        function switchToLuckyDraw() {
+            // 1. 淡出场景1
+            scene1.style.opacity = '0';
+            // 停止爱心动画，避免占用资源
+            if (heartAnimationId) cancelAnimationFrame(heartAnimationId);
+            heartCanvas.style.opacity = '0'; // 隐藏爱心层
+
+            setTimeout(() => {
+                scene1.style.display = 'none';
+                
+                // 2. 显示场景2
+                scene2.style.display = 'flex';
+                // 强制重绘，确保 transition 生效
+                setTimeout(() => {
+                    scene2.style.opacity = '1';
+                }, 50);
+                
+            }, 800); // 等待淡出动画结束
+        }
+
+        // --- 🎰 抽奖逻辑 ---
+        function spin() {
+            if (hasSpun) return;
+            hasSpun = true;
+            spinBtn.disabled = true;
+            spinBtn.innerText = "好运转动中...";
+            
+            const rotateDeg = 360 * 6; // 旋转6圈
+            wheel.style.transform = `rotate(${rotateDeg}deg)`;
+
+            setTimeout(() => {
+                showResult();
+            }, 3000);
+        }
+
+        function showResult() {
+            resultModal.classList.add('show');
+            spinBtn.innerText = "抽奖完成";
+            
+            // 抽奖撒花 (使用 canvas-confetti)
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            setTimeout(() => {
+                confetti({ particleCount: 100, angle: 60, spread: 55, origin: { x: 0 } });
+                confetti({ particleCount: 100, angle: 120, spread: 55, origin: { x: 1 } });
+            }, 500);
+        }
+
+        function closeModal() {
+            resultModal.classList.remove('show');
+            alert("礼物已发送至你的心里 💌");
+        }
+
+        // --- 💖 粒子系统 (爱心) ---
+        const ctx = heartCanvas.getContext('2d');
+        let hearts = [];
+        let mouseX = -1000, mouseY = -1000;
+
+        function resizeCanvas() {
+            heartCanvas.width = window.innerWidth;
+            heartCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // 触摸/鼠标交互
+        function updateTouchPos(x, y) {
+            mouseX = x; mouseY = y;
+            clearTimeout(window.mouseTimer);
+            window.mouseTimer = setTimeout(() => { mouseX = -1000; mouseY = -1000; }, 2000);
+        }
+        document.body.addEventListener('touchstart', (e) => updateTouchPos(e.touches[0].clientX, e.touches[0].clientY), {passive:false});
+        document.body.addEventListener('touchmove', (e) => updateTouchPos(e.touches[0].clientX, e.touches[0].clientY), {passive:false});
+        document.body.addEventListener('mousemove', (e) => updateTouchPos(e.clientX, e.clientY));
+
+        class Heart {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                this.size = Math.random() * 20 + 15;
+                this.color = `rgba(255, ${Math.floor(Math.random() * 100 + 100)}, ${Math.floor(Math.random() * 150 + 100)}, ${Math.random() * 0.4 + 0.6})`;
+                this.vx = (Math.random() - 0.5) * 18;
+                this.vy = (Math.random() - 1) * 18 - 8;
+                this.friction = 0.96; this.gravity = 0.02;
+            }
+            draw() {
+                ctx.fillStyle = this.color; ctx.beginPath();
+                let h = this.size * 0.3;
+                ctx.moveTo(this.x, this.y + h);
+                ctx.bezierCurveTo(this.x, this.y, this.x - this.size/2, this.y, this.x - this.size/2, this.y + h);
+                ctx.bezierCurveTo(this.x - this.size/2, this.y + (this.size+h)/2, this.x, this.y + (this.size+h)/2, this.x, this.y + this.size);
+                ctx.bezierCurveTo(this.x, this.y + (this.size+h)/2, this.x + this.size/2, this.y + (this.size+h)/2, this.x + this.size/2, this.y + h);
+                ctx.bezierCurveTo(this.x + this.size/2, this.y, this.x, this.y, this.x, this.y + h);
+                ctx.fill();
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                this.vx *= this.friction; this.vy *= this.friction; this.vy += this.gravity;
+                const dx = this.x - mouseX; const dy = this.y - mouseY;
+                if (Math.sqrt(dx*dx + dy*dy) < 100) {
+                    const angle = Math.atan2(dy, dx);
+                    this.vx += Math.cos(angle) * 5; this.vy += Math.sin(angle) * 5;
+                }
+                if (this.x < 0 || this.x > heartCanvas.width) this.vx *= -0.8;
+                if (this.y < 0 || this.y > heartCanvas.height) this.vy *= -0.8;
+                if (this.y > heartCanvas.height) { this.y = heartCanvas.height; this.vy *= -0.5; }
+                if (this.x < 0) this.x = 0; if (this.x > heartCanvas.width) this.x = heartCanvas.width;
+            }
+        }
+
+        function startHeartAnimation() {
+            const rect = envelopeBtn.getBoundingClientRect();
+            for(let i=0; i<120; i++) hearts.push(new Heart(rect.left+rect.width/2, rect.top+rect.height/2));
+            animate();
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, heartCanvas.width, heartCanvas.height);
+            hearts.forEach(h => { h.update(); h.draw(); });
+            heartAnimationId = requestAnimationFrame(animate);
+        }
+    </script>
+</body>
+</html>
